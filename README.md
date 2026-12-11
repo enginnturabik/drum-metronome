@@ -2,6 +2,8 @@
 
 A metronome built for drummers. It is a single HTML file with no dependencies, and it works offline on any desktop browser.
 
+**▶ Try it in your browser: https://enginnturabik.github.io/drum-metronome/**
+
 ![Drum Metronome screenshot](docs/screenshot.png)
 
 ## Features
