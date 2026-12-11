@@ -1,0 +1,1010 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Drum Metronome</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230d0e11'/%3E%3Cpath d='M20 56 32 8l12 48z' fill='none' stroke='%23ffb02e' stroke-width='4.5' stroke-linejoin='round'/%3E%3Cpath d='M32 42 45 16' stroke='%23ecebe6' stroke-width='4.5' stroke-linecap='round'/%3E%3C/svg%3E">
+<style>
+:root {
+  color-scheme: dark;
+  --bg: #0d0e11;
+  --panel: #15171c;
+  --panel-2: #1c1f26;
+  --panel-3: #232731;
+  --line: #2a2e38;
+  --line-2: #3a3f4b;
+  --text: #ecebe6;
+  --muted: #8d919c;
+  --amber: #ffb02e;
+  --amber-ink: #1d1300;
+  --green: #4fd18b;
+  --blue: #6fb7ff;
+  --red: #ff6257;
+  --font: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-display: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 14px/1.45 var(--font); min-height: 100vh;
+  -webkit-font-smoothing: antialiased;
+}
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
+input[type=range] { accent-color: var(--amber); cursor: pointer; }
+
+.app { max-width: 1180px; margin: 0 auto; padding: 18px 24px 28px; }
+
+header { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 14px; }
+.brand { display: flex; align-items: center; gap: 10px; font-weight: 650; font-size: 15px; letter-spacing: .02em; }
+.brand svg { width: 26px; height: 26px; }
+.today { display: flex; align-items: center; gap: 10px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.today strong { color: var(--text); font-weight: 600; min-width: 48px; text-align: right; }
+
+.btn {
+  background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px;
+  padding: 8px 14px; transition: background .12s, border-color .12s;
+}
+.btn:hover { border-color: var(--line-2); background: var(--panel-3); }
+.btn:active { transform: translateY(1px); }
+.btn.small { padding: 4px 10px; font-size: 12.5px; border-radius: 8px; }
+.btn.on { background: var(--amber); color: var(--amber-ink); border-color: var(--amber); font-weight: 600; }
+
+/* ---------- Stage ---------- */
+.stage {
+  background: radial-gradient(120% 140% at 50% 0%, #1b1d24 0%, var(--panel) 60%);
+  border: 1px solid var(--line); border-radius: 20px; padding: 20px 28px 24px;
+}
+.tempo { display: flex; align-items: center; justify-content: center; gap: 14px; user-select: none; }
+.nudge { width: 58px; height: 58px; border-radius: 50%; font-size: 16px; font-weight: 600; padding: 0; touch-action: manipulation; }
+.bpm-box { text-align: center; min-width: 300px; }
+#bpm {
+  width: 3.3ch; background: transparent; border: 0; padding: 0; text-align: center;
+  color: var(--amber); font: 700 120px/1 var(--font-display);
+  font-variant-numeric: tabular-nums; letter-spacing: -0.03em; caret-color: var(--amber);
+  -moz-appearance: textfield;
+}
+#bpm:focus { outline: none; text-shadow: 0 0 30px rgba(255,176,46,.35); }
+#bpm::-webkit-inner-spin-button, #bpm::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.bpm-meta { color: var(--muted); letter-spacing: .14em; text-transform: uppercase; font-size: 12px; margin-top: 2px; }
+.bpm-meta b { color: var(--text); font-weight: 600; }
+#bpmSlider { width: 100%; margin: 16px 0 4px; }
+
+.lights { display: flex; flex-wrap: wrap; justify-content: center; gap: 16px 14px; margin: 22px 0 6px; min-height: 92px; }
+.cell { display: flex; flex-direction: column; align-items: center; }
+.beat {
+  width: 64px; height: 64px; border-radius: 50%; padding: 0;
+  border: 2px solid var(--line-2); background: var(--panel-2); color: var(--muted);
+  font-size: 20px; font-weight: 700; position: relative;
+  transition: background .05s, color .05s, border-color .05s, box-shadow .05s;
+}
+.beat:hover { border-color: var(--muted); }
+.beat.acc-2 { border-color: var(--amber); color: var(--amber); }
+.beat.acc-2::before {
+  content: ""; position: absolute; top: -13px; left: 50%; transform: translateX(-50%);
+  border: 6px solid transparent; border-bottom: 7px solid var(--amber); border-top: 0;
+}
+.beat.acc-0 { border-style: dashed; opacity: .5; }
+.beat.on { background: var(--text); color: var(--bg); border-color: var(--text); opacity: 1; }
+.beat.acc-2.on { background: var(--amber); color: var(--amber-ink); border-color: var(--amber); box-shadow: 0 0 28px rgba(255,176,46,.5); }
+.beat.acc-0.on { background: transparent; color: var(--text); border-color: var(--text); }
+.lights.countin .beat.on { background: var(--green); border-color: var(--green); color: #04170c; box-shadow: 0 0 24px rgba(79,209,139,.45); }
+.lights.silent .beat.on { background: transparent; color: var(--muted); border-color: var(--muted); box-shadow: none; }
+.subs { display: flex; gap: 5px; height: 8px; margin-top: 10px; }
+.sub { width: 7px; height: 7px; border-radius: 50%; background: var(--line-2); }
+.sub.on { background: var(--text); }
+.lights.silent .sub.on { background: var(--muted); }
+.lights.dense { gap: 14px 10px; }
+.lights.dense .beat { width: 48px; height: 48px; font-size: 16px; }
+.lights.dense .subs { gap: 3px; }
+.lights.dense .sub { width: 5px; height: 5px; }
+
+.poly { display: flex; justify-content: center; align-items: center; gap: 8px; margin: 4px 0; min-height: 22px; }
+.poly[hidden] { display: none; }
+.poly .lbl { color: var(--blue); font-size: 12px; font-weight: 600; letter-spacing: .1em; margin-right: 6px; }
+.pdot { width: 16px; height: 16px; border-radius: 4px; border: 2px solid var(--blue); opacity: .5; }
+.pdot.on { background: var(--blue); opacity: 1; box-shadow: 0 0 14px rgba(111,183,255,.6); }
+.poly.silent .pdot.on { background: transparent; box-shadow: none; }
+
+.transport { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 16px; margin-top: 16px; }
+#tap { justify-self: end; width: 112px; height: 56px; border-radius: 14px; font-weight: 700; letter-spacing: .12em; touch-action: manipulation; }
+#play {
+  width: 184px; height: 64px; border-radius: 32px; border: 0;
+  background: var(--amber); color: var(--amber-ink);
+  font-size: 18px; font-weight: 700; letter-spacing: .06em;
+  display: flex; align-items: center; justify-content: center; gap: 10px;
+  box-shadow: 0 6px 24px rgba(255,176,46,.25); transition: background .12s;
+}
+#play:hover { background: #ffbf55; }
+#play.playing { background: var(--text); color: var(--bg); box-shadow: none; }
+#status { color: var(--muted); font-variant-numeric: tabular-nums; }
+#status b { color: var(--text); font-weight: 600; }
+#status .warn { color: var(--amber); }
+
+/* ---------- Cards ---------- */
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); gap: 16px; margin-top: 16px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px 18px; }
+.card h2 { margin: 0 0 12px; font-size: 12px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+.row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 10px 0; }
+.row > label, .row > .l { flex: none; width: 92px; }
+.row > select { flex: 1; }
+.row input[type=range] { flex: 1; min-width: 0; }
+.row output { color: var(--muted); font-variant-numeric: tabular-nums; min-width: 44px; text-align: right; }
+.field { margin: 12px 0; }
+.field > .l { display: flex; justify-content: space-between; margin-bottom: 7px; }
+.field > .l output { color: var(--muted); font-variant-numeric: tabular-nums; }
+.field input[type=range] { width: 100%; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.seg { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.seg .btn { padding: 7px 4px; font-size: 12.5px; }
+.stepper { display: flex; align-items: center; gap: 6px; }
+.stepper .btn { width: 32px; padding: 4px 0; font-size: 15px; }
+.stepper .num { min-width: 30px; text-align: center; font-weight: 600; font-variant-numeric: tabular-nums; }
+input.box {
+  width: 58px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px;
+  padding: 4px 6px; text-align: center; font-variant-numeric: tabular-nums;
+}
+input.box:focus { border-color: var(--amber); outline: none; }
+select { background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; cursor: pointer; }
+.toggle { display: inline-flex; align-items: center; gap: 10px; cursor: pointer; font-weight: 600; user-select: none; }
+.toggle input {
+  appearance: none; -webkit-appearance: none; margin: 0; flex: none;
+  width: 38px; height: 22px; border-radius: 11px; background: var(--line-2);
+  position: relative; cursor: pointer; transition: background .15s;
+}
+.toggle input::after {
+  content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px;
+  border-radius: 50%; background: var(--text); transition: transform .15s;
+}
+.toggle input:checked { background: var(--amber); }
+.toggle input:checked::after { transform: translateX(16px); background: var(--amber-ink); }
+.block { border-top: 1px solid var(--line); padding-top: 12px; margin-top: 14px; }
+.inline { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; color: var(--muted); margin-top: 10px; }
+.inline b { color: var(--text); }
+.off { opacity: .5; }
+.hint { color: var(--muted); font-size: 12.5px; margin: 10px 0 0; }
+.hint b { color: var(--text); font-weight: 600; }
+
+.preset-save { display: flex; gap: 8px; }
+.preset-save input {
+  flex: 1; min-width: 0; background: var(--panel-2); border: 1px solid var(--line);
+  border-radius: 8px; padding: 7px 10px;
+}
+.preset-save input:focus { border-color: var(--amber); outline: none; }
+.presets { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; max-height: 300px; overflow: auto; }
+.presets li { display: flex; align-items: center; gap: 6px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px; padding: 4px 4px 4px 12px; }
+.presets li:hover { border-color: var(--line-2); }
+.p-main { flex: 1; min-width: 0; background: none; border: 0; text-align: left; padding: 4px 0; }
+.p-name { display: block; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.p-meta { display: block; color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.del { background: none; border: 0; color: var(--muted); width: 30px; height: 30px; border-radius: 7px; font-size: 17px; line-height: 1; flex: none; }
+.del:hover { color: var(--red); background: #2a1f20; }
+
+footer { margin-top: 18px; color: var(--muted); font-size: 12.5px; display: flex; flex-wrap: wrap; gap: 6px 20px; justify-content: center; }
+kbd {
+  background: var(--panel-2); border: 1px solid var(--line-2); border-bottom-width: 2px;
+  border-radius: 5px; padding: 0 6px; font: 600 11.5px var(--font); color: var(--text);
+}
+
+#flash { position: fixed; inset: 0; pointer-events: none; opacity: 0; background: var(--amber); z-index: 50; }
+
+@media (max-width: 640px) {
+  .app { padding: 14px 16px 24px; }
+  #bpm { font-size: 84px; }
+  .bpm-box { min-width: 0; }
+  .nudge { width: 44px; height: 44px; font-size: 14px; }
+  .tempo { gap: 8px; }
+  .transport { grid-template-columns: 1fr 1fr; }
+  #tap { justify-self: stretch; width: auto; }
+  #play { width: auto; }
+  #status { grid-column: 1 / -1; text-align: center; }
+  .grid { grid-template-columns: 1fr; }
+  .today span { display: none; }
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="brand">
+      <svg viewBox="0 0 64 64" aria-hidden="true"><path d="M20 56 32 8l12 48z" fill="none" stroke="#ffb02e" stroke-width="4.5" stroke-linejoin="round"/><path d="M32 42 45 16" stroke="#ecebe6" stroke-width="4.5" stroke-linecap="round"/><circle cx="42.5" cy="21" r="4.5" fill="#ecebe6"/></svg>
+      Drum Metronome
+    </div>
+    <div class="today"><span>Practice today</span> <strong id="today">0:00</strong>
+      <button class="btn small" id="todayReset" type="button" title="Reset today's practice time">Reset</button></div>
+  </header>
+
+  <main>
+    <section class="stage" aria-label="Metronome">
+      <div class="tempo" id="tempo" title="Scroll the mouse wheel here to change tempo">
+        <button class="btn nudge" type="button" data-nudge="-5" aria-label="Minus 5 BPM">−5</button>
+        <button class="btn nudge" type="button" data-nudge="-1" aria-label="Minus 1 BPM">−1</button>
+        <div class="bpm-box">
+          <input id="bpm" type="number" min="20" max="320" inputmode="numeric" aria-label="Tempo in BPM">
+          <div class="bpm-meta"><b>BPM</b> · <span id="tempoName">Andante</span></div>
+        </div>
+        <button class="btn nudge" type="button" data-nudge="1" aria-label="Plus 1 BPM">+1</button>
+        <button class="btn nudge" type="button" data-nudge="5" aria-label="Plus 5 BPM">+5</button>
+      </div>
+      <input id="bpmSlider" type="range" min="20" max="320" aria-label="Tempo slider">
+      <div class="lights" id="lights"></div>
+      <div class="poly" id="polyLights" hidden></div>
+      <div class="transport">
+        <button class="btn" id="tap" type="button" title="Tap tempo (T)">TAP</button>
+        <button id="play" type="button"></button>
+        <div id="status">Ready</div>
+      </div>
+    </section>
+
+    <div class="grid">
+      <section class="card">
+        <h2>Rhythm</h2>
+        <div class="field">
+          <div class="l">Time signature</div>
+          <div class="chips" id="timeSigs"></div>
+        </div>
+        <div class="row">
+          <span class="l">Beats per bar</span>
+          <div class="stepper">
+            <button class="btn" id="beatsDown" type="button" aria-label="Fewer beats">−</button>
+            <span class="num" id="beatsVal">4</span>
+            <button class="btn" id="beatsUp" type="button" aria-label="More beats">+</button>
+          </div>
+        </div>
+        <div class="field">
+          <div class="l">Subdivision</div>
+          <div class="seg" id="subdivs"></div>
+        </div>
+        <div class="field" id="swingField">
+          <div class="l"><span>Swing / shuffle</span><output data-out="swing"></output></div>
+          <input type="range" data-key="swing" min="50" max="75" aria-label="Swing amount">
+        </div>
+        <p class="hint">Click a beat light to cycle <b>accent → normal → silent</b>. Swing works with 8ths, 16ths and 32nds. 6/8, 7/8 etc. count eighth notes.</p>
+      </section>
+
+      <section class="card">
+        <h2>Sound</h2>
+        <div class="row"><label for="kit">Sound</label><select id="kit" data-key="kit"></select></div>
+        <div class="row"><label for="vol">Volume</label><input id="vol" type="range" data-key="volume" min="0" max="100"><output data-out="volume"></output></div>
+        <div class="row"><label for="lvA">Accent</label><input id="lvA" type="range" data-key="accentLvl" min="0" max="100"><output data-out="accentLvl"></output></div>
+        <div class="row"><label for="lvB">Beat</label><input id="lvB" type="range" data-key="beatLvl" min="0" max="100"><output data-out="beatLvl"></output></div>
+        <div class="row"><label for="lvS">Subdivision</label><input id="lvS" type="range" data-key="subLvl" min="0" max="100"><output data-out="subLvl"></output></div>
+        <div class="row"><label for="flashSel">Screen flash</label>
+          <select id="flashSel" data-key="flash">
+            <option value="off">Off</option>
+            <option value="down">Downbeat only</option>
+            <option value="all">Every beat</option>
+          </select></div>
+        <p class="hint">Can't hear the click over the kit? Turn on screen flash.</p>
+      </section>
+
+      <section class="card">
+        <h2>Trainer</h2>
+        <div class="row"><label for="countIn">Count-in</label>
+          <select id="countIn" data-key="countIn">
+            <option value="0">None</option>
+            <option value="1">1 bar</option>
+            <option value="2">2 bars</option>
+          </select></div>
+        <div class="block">
+          <label class="toggle"><input type="checkbox" data-key="gapOn"> Gap click</label>
+          <div class="inline" id="gapOpts">Play <input class="box" type="number" data-key="gapPlay" min="1" max="32" aria-label="Bars on"> bars, then silent for <input class="box" type="number" data-key="gapMute" min="1" max="32" aria-label="Bars silent"> bars</div>
+        </div>
+        <div class="block">
+          <div class="field" style="margin:0">
+            <div class="l"><b style="font-weight:600">Random silence</b><output data-out="randomMute"></output></div>
+            <input type="range" data-key="randomMute" min="0" max="90" step="5" aria-label="Random silence amount">
+          </div>
+        </div>
+        <div class="block">
+          <label class="toggle"><input type="checkbox" data-key="trainerOn"> Speed trainer</label>
+          <div class="inline" id="trainerOpts">Add <input class="box" type="number" data-key="trainerStep" min="1" max="50" aria-label="BPM step"> BPM every <input class="box" type="number" data-key="trainerEvery" min="1" max="64" aria-label="Bars per step"> bars, up to <input class="box" type="number" data-key="trainerTarget" min="20" max="320" aria-label="Target BPM"> BPM</div>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>Polyrhythm</h2>
+        <label class="toggle"><input type="checkbox" data-key="polyOn"> Polyrhythm layer</label>
+        <div id="polyOpts">
+          <div class="inline">Play <input class="box" type="number" data-key="polyN" min="2" max="16" aria-label="Poly notes per bar"> notes evenly across each bar of <b id="polyBeats">4</b> beats</div>
+          <div class="field">
+            <div class="l">Quick ratios</div>
+            <div class="chips" id="polyQuick"></div>
+          </div>
+          <div class="row"><label for="polyKit">Sound</label><select id="polyKit" data-key="polyKit"></select></div>
+          <div class="row"><label for="lvP">Level</label><input id="lvP" type="range" data-key="polyLvl" min="0" max="100"><output data-out="polyLvl"></output></div>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>Presets</h2>
+        <form class="preset-save" id="presetForm">
+          <input id="presetName" type="text" maxlength="40" placeholder="Name this setup…" aria-label="Preset name">
+          <button class="btn" type="submit">Save</button>
+        </form>
+        <ul class="presets" id="presetList"></ul>
+        <p class="hint" id="presetEmpty" hidden>No presets yet. Set things up and save them here.</p>
+      </section>
+    </div>
+  </main>
+
+  <footer>
+    <span><kbd>Space</kbd> start / stop</span>
+    <span><kbd>↑</kbd> <kbd>↓</kbd> ±1 BPM</span>
+    <span><kbd>Shift</kbd>+<kbd>↑</kbd> <kbd>↓</kbd> ±5 BPM</span>
+    <span><kbd>T</kbd> tap tempo</span>
+    <span><kbd>[</kbd> <kbd>]</kbd> beats per bar</span>
+    <span>Mouse wheel over the tempo also works</span>
+  </footer>
+</div>
+<div id="flash" aria-hidden="true"></div>
+
+<script>
+(() => {
+'use strict';
+
+/* ================= Constants & settings ================= */
+const $ = (s) => document.querySelector(s);
+const $$ = (s) => [...document.querySelectorAll(s)];
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+const sameArr = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
+const MIN_BPM = 20, MAX_BPM = 320;
+const STORE = { settings: 'drumMetronome.settings.v1', presets: 'drumMetronome.presets.v1', today: 'drumMetronome.today.v1' };
+
+const SUBDIVS = [
+  { n: 1, label: 'Quarter' }, { n: 2, label: '8ths' }, { n: 3, label: 'Triplets' }, { n: 4, label: '16ths' },
+  { n: 5, label: '5-tuplets' }, { n: 6, label: '6-tuplets' }, { n: 8, label: '32nds' },
+];
+const SWINGABLE = [2, 4, 8];
+const TIME_SIGS = [
+  { label: '2/4', acc: [2, 1] },
+  { label: '3/4', acc: [2, 1, 1] },
+  { label: '4/4', acc: [2, 1, 1, 1] },
+  { label: '5/4', acc: [2, 1, 1, 1, 1] },
+  { label: '6/8', acc: [2, 1, 1, 2, 1, 1] },
+  { label: '7/8', acc: [2, 1, 2, 1, 2, 1, 1] },
+  { label: '9/8', acc: [2, 1, 1, 2, 1, 1, 2, 1, 1] },
+  { label: '12/8', acc: [2, 1, 1, 2, 1, 1, 2, 1, 1, 2, 1, 1] },
+];
+const POLY_QUICK = [
+  { label: '3 : 2', n: 3, beats: 2 }, { label: '4 : 3', n: 4, beats: 3 }, { label: '3 : 4', n: 3, beats: 4 },
+  { label: '5 : 4', n: 5, beats: 4 }, { label: '7 : 4', n: 7, beats: 4 },
+];
+
+const DEFAULTS = {
+  bpm: 100, beats: 4, accents: [2, 1, 1, 1], subdiv: 1, swing: 50,
+  kit: 'click', volume: 80, accentLvl: 100, beatLvl: 75, subLvl: 50, flash: 'off',
+  countIn: 0, gapOn: false, gapPlay: 2, gapMute: 2, randomMute: 0,
+  trainerOn: false, trainerStep: 5, trainerEvery: 4, trainerTarget: 160,
+  polyOn: false, polyN: 3, polyKit: 'woodblock', polyLvl: 70,
+};
+const RANGES = {
+  swing: [50, 75], volume: [0, 100], accentLvl: [0, 100], beatLvl: [0, 100], subLvl: [0, 100], polyLvl: [0, 100],
+  countIn: [0, 4], gapPlay: [1, 32], gapMute: [1, 32], randomMute: [0, 90],
+  trainerStep: [1, 50], trainerEvery: [1, 64], trainerTarget: [MIN_BPM, MAX_BPM], polyN: [2, 16],
+};
+const PERSONAL = ['volume', 'flash']; // room/hardware settings — not saved into presets
+
+function readStore(key) {
+  try { const raw = localStorage.getItem(key); return raw == null ? undefined : JSON.parse(raw); } catch { return undefined; }
+}
+function writeStore(key, val) {
+  try { localStorage.setItem(key, JSON.stringify(val)); } catch { /* storage unavailable — app still works */ }
+}
+
+/* ================= Sounds (synthesised, no files needed) ================= */
+let ctx = null, master = null, bus = null, noiseBuf = null;
+const PITCH = { accent: 1.5, beat: 1, sub: 0.8, poly: 0.62 };
+
+function osc(type, freq, t) {
+  const o = ctx.createOscillator(); o.type = type; o.frequency.setValueAtTime(freq, t); return o;
+}
+function env(t, peak, decay, attack = 0.001) {
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0, t);
+  g.gain.linearRampToValueAtTime(peak, t + attack);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + attack + decay);
+  return g;
+}
+function filt(type, freq, q = 0.7) {
+  const f = ctx.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q; return f;
+}
+function noise(t, dur) {
+  const s = ctx.createBufferSource(); s.buffer = noiseBuf;
+  s.start(t, Math.random() * 0.5); s.stop(t + dur); return s;
+}
+
+const KITS = {
+  click: { name: 'Classic click', play(t, role, v, out) {
+    const p = PITCH[role];
+    const o = osc('sine', 1100 * p, t); const g = env(t, v, 0.03);
+    o.connect(g).connect(out); o.start(t); o.stop(t + 0.05);
+    noise(t, 0.012).connect(filt('highpass', 4000)).connect(env(t, v * 0.35, 0.006)).connect(out);
+  }},
+  woodblock: { name: 'Woodblock', play(t, role, v, out) {
+    const p = PITCH[role];
+    const o = osc('sine', 1000 * p, t); o.frequency.exponentialRampToValueAtTime(820 * p, t + 0.04);
+    o.connect(env(t, v, 0.06)).connect(out); o.start(t); o.stop(t + 0.08);
+    noise(t, 0.02).connect(filt('bandpass', 2600 * p, 4)).connect(env(t, v * 0.8, 0.012)).connect(out);
+  }},
+  cowbell: { name: 'Cowbell', play(t, role, v, out) {
+    const p = { accent: 1.15, beat: 1, sub: 0.9, poly: 0.8 }[role];
+    const bp = filt('bandpass', 1700 * p, 1.2);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(v * 0.7, t + 0.002);
+    g.gain.exponentialRampToValueAtTime(v * 0.22, t + 0.03);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.28);
+    for (const f of [540, 800]) { const o = osc('square', f * p, t); o.connect(bp); o.start(t); o.stop(t + 0.3); }
+    bp.connect(g).connect(out);
+  }},
+  hihat: { name: 'Hi-hat', play(t, role, v, out) {
+    const decay = { accent: 0.16, beat: 0.06, sub: 0.035, poly: 0.05 }[role];
+    noise(t, decay + 0.05)
+      .connect(filt('highpass', 7000))
+      .connect(filt('bandpass', role === 'poly' ? 6000 : 9500, 0.8))
+      .connect(env(t, Math.min(1, v * 1.1), decay))
+      .connect(out);
+  }},
+  rim: { name: 'Rim click', play(t, role, v, out) {
+    const p = PITCH[role];
+    noise(t, 0.04).connect(filt('bandpass', 2000 * p, 1.6)).connect(env(t, Math.min(1, v * 1.3), 0.025)).connect(out);
+    const o = osc('triangle', 460 * p, t);
+    o.connect(env(t, v * 0.8, 0.03)).connect(out); o.start(t); o.stop(t + 0.05);
+  }},
+  beep: { name: 'Beep', play(t, role, v, out) {
+    const o = osc('sine', 880 * PITCH[role], t);
+    o.connect(env(t, v * 0.8, 0.09, 0.003)).connect(out); o.start(t); o.stop(t + 0.12);
+  }},
+};
+
+function volGain() { return Math.pow(S.volume / 100, 2) * 1.6; }
+function levelFor(role) {
+  const pct = role === 'accent' ? S.accentLvl : role === 'beat' ? S.beatLvl : role === 'sub' ? S.subLvl : S.polyLvl;
+  return Math.pow(pct / 100, 2);
+}
+function playVoice(kit, role, t, out) {
+  const v = levelFor(role);
+  if (v < 0.002 || !out) return;
+  (KITS[kit] || KITS.click).play(t, role, v, out);
+}
+
+function ensureAudio() {
+  if (ctx) return;
+  const AC = window.AudioContext || window.webkitAudioContext;
+  ctx = new AC({ latencyHint: 'interactive' });
+  const comp = ctx.createDynamicsCompressor();
+  comp.threshold.value = -6; comp.knee.value = 6; comp.ratio.value = 8;
+  comp.attack.value = 0.001; comp.release.value = 0.08;
+  master = ctx.createGain(); master.gain.value = volGain();
+  master.connect(comp); comp.connect(ctx.destination);
+  noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+  const d = noiseBuf.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+}
+function preview(kit, role) {
+  if (playing) return;
+  ensureAudio();
+  if (ctx.state !== 'running') ctx.resume();
+  playVoice(kit, role, ctx.currentTime + 0.03, master);
+}
+
+/* ================= Settings state ================= */
+function sanitize(o) {
+  const s = Object.assign({}, DEFAULTS, o || {});
+  s.bpm = Number.isFinite(+s.bpm) ? clamp(Math.round(+s.bpm), MIN_BPM, MAX_BPM) : DEFAULTS.bpm;
+  s.beats = Number.isFinite(+s.beats) ? clamp(Math.round(+s.beats), 1, 16) : 4;
+  const old = Array.isArray(s.accents) ? s.accents : [];
+  s.accents = Array.from({ length: s.beats }, (_, i) =>
+    [0, 1, 2].includes(old[i]) ? old[i] : (i === 0 && old.length === 0 ? 2 : 1));
+  s.subdiv = +s.subdiv;
+  if (!SUBDIVS.some(d => d.n === s.subdiv)) s.subdiv = 1;
+  for (const [k, [lo, hi]] of Object.entries(RANGES)) {
+    const n = +s[k];
+    s[k] = Number.isFinite(n) ? clamp(Math.round(n), lo, hi) : DEFAULTS[k];
+  }
+  for (const k of ['gapOn', 'trainerOn', 'polyOn']) s[k] = !!s[k];
+  if (!KITS[s.kit]) s.kit = DEFAULTS.kit;
+  if (!KITS[s.polyKit]) s.polyKit = DEFAULTS.polyKit;
+  if (!['off', 'down', 'all'].includes(s.flash)) s.flash = 'off';
+  return s;
+}
+let S = sanitize(readStore(STORE.settings));
+let saveTimer = 0;
+function saveSoon() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => writeStore(STORE.settings, S), 250);
+}
+
+/* ================= Scheduler (look-ahead, sample-accurate) ================= */
+const AHEAD = 0.12;             // seconds of audio scheduled in advance
+let playing = false;
+let nextTime = 0, beat = 0, step = 0, bar = 0;
+let barMuted = false, beatMuted = false;
+let trainerStartBpm = null, trainerBumped = false;
+const queue = [], polyQueue = [];
+
+// A worker keeps the timer running even when the window is in the background.
+const ticker = (() => {
+  const src = 'let id=null;onmessage=e=>{clearInterval(id);id=null;if(e.data==="start")id=setInterval(()=>postMessage(0),25);};';
+  try {
+    const w = new Worker(URL.createObjectURL(new Blob([src], { type: 'application/javascript' })));
+    w.onmessage = () => scheduler();
+    return { start: () => w.postMessage('start'), stop: () => w.postMessage('stop') };
+  } catch {
+    let id = 0;
+    return { start() { clearInterval(id); id = setInterval(scheduler, 25); }, stop() { clearInterval(id); } };
+  }
+})();
+
+function stepDur() {
+  const base = 60 / S.bpm / S.subdiv;
+  if (S.swing > 50 && SWINGABLE.includes(S.subdiv)) {
+    const r = S.swing / 100;
+    return step % 2 === 0 ? base * 2 * r : base * 2 * (1 - r);
+  }
+  return base;
+}
+function advance() {
+  nextTime += stepDur();
+  if (++step >= S.subdiv) {
+    step = 0;
+    if (++beat >= S.beats) { beat = 0; bar++; }
+  }
+}
+function scheduler() {
+  if (!playing || !ctx) return;
+  const now = ctx.currentTime;
+  if (nextTime < now - 0.08) { while (nextTime < now) advance(); } // recovered from a stall: skip, don't burst
+  const horizon = now + AHEAD;
+  while (nextTime < horizon) { scheduleStep(nextTime); advance(); }
+}
+function scheduleStep(t) {
+  const countIn = bar < S.countIn;
+  const trainBar = bar - S.countIn;
+  if (beat === 0 && step === 0) {
+    if (!countIn && S.trainerOn && trainBar > 0 && trainBar % S.trainerEvery === 0 && S.bpm !== S.trainerTarget) {
+      const dir = Math.sign(S.trainerTarget - S.bpm);
+      const nb = S.bpm + dir * S.trainerStep;
+      setBpm(dir > 0 ? Math.min(nb, S.trainerTarget) : Math.max(nb, S.trainerTarget), 'trainer');
+      trainerBumped = true;
+    }
+    barMuted = !countIn && S.gapOn && (trainBar % (S.gapPlay + S.gapMute)) >= S.gapPlay;
+    if (S.polyOn && !countIn) schedulePolyBar(t);
+  }
+  if (step === 0) beatMuted = !countIn && S.randomMute > 0 && Math.random() * 100 < S.randomMute;
+
+  const acc = S.accents[beat] ?? 1;
+  const role = step > 0 ? 'sub' : acc === 2 ? 'accent' : acc === 1 ? 'beat' : null;
+  const silent = barMuted || beatMuted;
+  if (role && !silent) playVoice(S.kit, role, t, bus);
+  if (!document.hidden) queue.push({ t, beat, step, bar, countIn, silent, barMuted, acc });
+}
+function schedulePolyBar(t) {
+  const barDur = S.beats * 60 / S.bpm;
+  for (let i = 0; i < S.polyN; i++) {
+    const pt = t + i * barDur / S.polyN;
+    if (!barMuted) playVoice(S.polyKit, 'poly', pt, bus);
+    if (!document.hidden) polyQueue.push({ t: pt, idx: i, silent: barMuted });
+  }
+}
+
+function start() {
+  ensureAudio();
+  if (ctx.state !== 'running') ctx.resume();
+  try { bus && bus.disconnect(); } catch {}
+  bus = ctx.createGain(); bus.connect(master);
+  beat = step = bar = 0; barMuted = beatMuted = false;
+  queue.length = 0; polyQueue.length = 0;
+  trainerStartBpm = S.bpm; trainerBumped = false;
+  nextTime = ctx.currentTime + 0.08;
+  playing = true; runStart = performance.now();
+  scheduler(); ticker.start();
+  setStatus(S.countIn ? 'Count-in…' : '<b>Bar 1</b>');
+  updatePlayBtn();
+}
+function stop() {
+  if (!playing) return;
+  commitToday();
+  playing = false;
+  ticker.stop();
+  try { bus && bus.disconnect(); } catch {}   // silences anything already scheduled
+  bus = null;
+  queue.length = 0; polyQueue.length = 0;
+  clearLights();
+  let msg = 'Ready';
+  if (trainerBumped && trainerStartBpm != null) {
+    msg = `Trainer reached <b>${S.bpm}</b> BPM · reset to ${trainerStartBpm}`;
+    setBpm(trainerStartBpm, 'trainer');
+  }
+  setStatus(msg);
+  updatePlayBtn();
+}
+const toggle = () => (playing ? stop() : start());
+
+/* ================= UI refs ================= */
+const bpmInput = $('#bpm'), bpmSlider = $('#bpmSlider'), tempoNameEl = $('#tempoName');
+const lightsEl = $('#lights'), polyEl = $('#polyLights'), statusEl = $('#status');
+const playBtn = $('#play'), tapBtn = $('#tap'), flashEl = $('#flash'), todayEl = $('#today');
+
+function tempoName(b) {
+  return b < 40 ? 'Grave' : b < 60 ? 'Largo' : b < 66 ? 'Larghetto' : b < 76 ? 'Adagio' : b < 108 ? 'Andante'
+    : b < 120 ? 'Moderato' : b < 156 ? 'Allegro' : b < 176 ? 'Vivace' : b < 200 ? 'Presto' : 'Prestissimo';
+}
+function setBpm(v, src = 'user') {
+  if (!Number.isFinite(+v)) return;
+  const b = clamp(Math.round(+v), MIN_BPM, MAX_BPM);
+  if (src === 'user' && playing && b !== S.bpm) trainerStartBpm = null; // manual change: keep it on stop
+  S.bpm = b;
+  bpmInput.value = b; bpmSlider.value = b;
+  tempoNameEl.textContent = tempoName(b);
+  document.title = playing ? `${b} BPM · Drum Metronome` : 'Drum Metronome';
+  saveSoon();
+}
+function setStatus(html) { statusEl.innerHTML = html; }
+function updatePlayBtn() {
+  playBtn.classList.toggle('playing', playing);
+  playBtn.innerHTML = playing
+    ? '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2" fill="currentColor"/></svg>Stop'
+    : '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M7 4.5v15l13-7.5z" fill="currentColor"/></svg>Start';
+  document.title = playing ? `${S.bpm} BPM · Drum Metronome` : 'Drum Metronome';
+}
+
+/* ---------- Beat lights ---------- */
+let beatEls = [], subEls = [], polyEls = [];
+let litBeat = null, litSub = null, litPoly = null;
+const ACC_NAMES = ['silent', 'normal', 'accent'];
+
+function buildLights() {
+  lightsEl.innerHTML = '';
+  lightsEl.classList.toggle('dense', S.beats > 8);
+  beatEls = []; subEls = []; litBeat = litSub = null;
+  for (let i = 0; i < S.beats; i++) {
+    const cell = document.createElement('div'); cell.className = 'cell';
+    const b = document.createElement('button');
+    b.type = 'button'; b.textContent = i + 1;
+    b.title = 'Click: accent → normal → silent';
+    paintBeat(b, i);
+    b.addEventListener('click', () => {
+      S.accents[i] = (S.accents[i] + 2) % 3;   // 2 → 1 → 0 → 2
+      paintBeat(b, i); renderTimeSigs(); saveSoon();
+    });
+    const subs = document.createElement('div'); subs.className = 'subs';
+    const dots = [];
+    for (let j = 1; j < S.subdiv; j++) {
+      const d = document.createElement('span'); d.className = 'sub'; subs.appendChild(d); dots.push(d);
+    }
+    cell.append(b, subs); lightsEl.appendChild(cell);
+    beatEls.push(b); subEls.push(dots);
+  }
+}
+function paintBeat(b, i) {
+  const on = b.classList.contains('on');
+  b.className = 'beat acc-' + S.accents[i] + (on ? ' on' : '');
+  b.setAttribute('aria-label', `Beat ${i + 1}: ${ACC_NAMES[S.accents[i]]}`);
+}
+function buildPolyLights() {
+  polyEl.hidden = !S.polyOn;
+  polyEl.innerHTML = '';
+  const lbl = document.createElement('span'); lbl.className = 'lbl'; lbl.textContent = `${S.polyN} : ${S.beats}`;
+  polyEl.appendChild(lbl);
+  polyEls = []; litPoly = null;
+  for (let i = 0; i < S.polyN; i++) {
+    const d = document.createElement('span'); d.className = 'pdot'; polyEl.appendChild(d); polyEls.push(d);
+  }
+}
+function clearLights() {
+  for (const el of [litBeat, litSub, litPoly]) el && el.classList.remove('on');
+  litBeat = litSub = litPoly = null;
+  lightsEl.classList.remove('silent', 'countin');
+  polyEl.classList.remove('silent');
+}
+function showMain(ev) {
+  lightsEl.classList.toggle('silent', ev.silent);
+  lightsEl.classList.toggle('countin', ev.countIn);
+  if (ev.step === 0) {
+    litBeat && litBeat.classList.remove('on');
+    litSub && litSub.classList.remove('on'); litSub = null;
+    const b = beatEls[ev.beat];
+    if (b) {
+      b.classList.add('on'); litBeat = b;
+      b.animate([{ transform: 'scale(1.12)' }, { transform: 'scale(1)' }], { duration: 120, easing: 'ease-out' });
+    }
+    if (ev.beat === 0) barStatus(ev);
+    if (!ev.silent && ev.acc !== 0) screenFlash(ev);
+  } else {
+    litSub && litSub.classList.remove('on');
+    const d = subEls[ev.beat] && subEls[ev.beat][ev.step - 1];
+    if (d) { d.classList.add('on'); litSub = d; }
+  }
+}
+function showPoly(ev) {
+  litPoly && litPoly.classList.remove('on');
+  polyEl.classList.toggle('silent', ev.silent);
+  const d = polyEls[ev.idx];
+  if (d) { d.classList.add('on'); litPoly = d; }
+}
+function barStatus(ev) {
+  if (ev.countIn) { setStatus(`<span style="color:var(--green)">Count-in ${ev.bar + 1} / ${S.countIn}</span>`); return; }
+  const parts = [`<b>Bar ${ev.bar - S.countIn + 1}</b>`];
+  if (ev.barMuted) parts.push('<span class="warn">silent — keep time!</span>');
+  if (S.trainerOn) parts.push(S.bpm === S.trainerTarget ? `target ${S.trainerTarget} reached` : `${S.bpm} → ${S.trainerTarget}`);
+  setStatus(parts.join(' · '));
+}
+function screenFlash(ev) {
+  if (S.flash === 'off' || (S.flash === 'down' && ev.beat !== 0)) return;
+  flashEl.style.background = ev.acc === 2 ? 'var(--amber)' : 'var(--text)';
+  flashEl.animate([{ opacity: ev.acc === 2 ? 0.45 : 0.22 }, { opacity: 0 }], { duration: 170, easing: 'ease-out' });
+}
+
+/* ---------- Practice timer ---------- */
+const todayKey = () => new Date().toDateString();
+let today = readStore(STORE.today);
+if (!today || today.date !== todayKey() || !Number.isFinite(today.ms)) today = { date: todayKey(), ms: 0 };
+let runStart = 0, lastCommit = 0;
+function todayMs() { return today.ms + (playing ? performance.now() - runStart : 0); }
+function commitToday() {
+  if (playing) { const n = performance.now(); today.ms += n - runStart; runStart = n; }
+  writeStore(STORE.today, today);
+}
+function fmtTime(ms) {
+  const s = Math.floor(ms / 1000), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, ss = String(s % 60).padStart(2, '0');
+  return h ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`;
+}
+$('#todayReset').addEventListener('click', () => {
+  today = { date: todayKey(), ms: 0 }; runStart = performance.now(); writeStore(STORE.today, today);
+});
+
+/* ---------- Animation loop ---------- */
+let lastTodayText = '';
+function frame() {
+  if (playing && ctx) {
+    const now = ctx.currentTime - (ctx.outputLatency || 0) - (ctx.baseLatency || 0);
+    while (queue.length && queue[0].t <= now) showMain(queue.shift());
+    while (polyQueue.length && polyQueue[0].t <= now) showPoly(polyQueue.shift());
+    if (performance.now() - lastCommit > 30000) { lastCommit = performance.now(); commitToday(); }
+  }
+  const txt = fmtTime(todayMs());
+  if (txt !== lastTodayText) { todayEl.textContent = txt; lastTodayText = txt; }
+  requestAnimationFrame(frame);
+}
+
+/* ---------- Rhythm controls ---------- */
+function setBeats(n, accents) {
+  n = clamp(n, 1, 16);
+  S.beats = n;
+  S.accents = accents ? accents.slice() : Array.from({ length: n }, (_, i) => S.accents[i] ?? 1);
+  renderBeats(); saveSoon();
+}
+function renderBeats() {
+  $('#beatsVal').textContent = S.beats;
+  $('#polyBeats').textContent = S.beats;
+  buildLights(); buildPolyLights(); renderTimeSigs();
+}
+function renderTimeSigs() {
+  $$('#timeSigs .btn').forEach((b, i) => b.classList.toggle('on', sameArr(TIME_SIGS[i].acc, S.accents)));
+}
+function renderSubdivs() {
+  $$('#subdivs .btn').forEach(b => b.classList.toggle('on', +b.dataset.n === S.subdiv));
+  const ok = SWINGABLE.includes(S.subdiv);
+  $('#swingField').classList.toggle('off', !ok);
+  $('[data-key="swing"]').disabled = !ok;
+}
+function renderToggles() {
+  $('#gapOpts').classList.toggle('off', !S.gapOn);
+  $('#trainerOpts').classList.toggle('off', !S.trainerOn);
+  $('#polyOpts').classList.toggle('off', !S.polyOn);
+}
+const pct = v => v + '%';
+const FMT = {
+  volume: pct, accentLvl: pct, beatLvl: pct, subLvl: pct, polyLvl: pct,
+  randomMute: v => (v ? `${v}% of beats` : 'Off'),
+  swing: v => (v <= 50 ? 'Straight' : v === 67 ? '67% · triplet' : v === 75 ? '75% · dotted' : v + '%'),
+};
+function renderOutputs() {
+  $$('[data-out]').forEach(o => { const k = o.dataset.out; o.textContent = (FMT[k] || String)(S[k]); });
+}
+function renderAll() {
+  setBpm(S.bpm, 'init');
+  $$('[data-key]').forEach(el => {
+    const v = S[el.dataset.key];
+    if (el.type === 'checkbox') el.checked = !!v; else el.value = v;
+  });
+  renderOutputs(); renderSubdivs(); renderBeats(); renderToggles(); renderPresets();
+}
+
+// Build static chip/option lists
+TIME_SIGS.forEach(ts => {
+  const b = document.createElement('button');
+  b.type = 'button'; b.className = 'btn small'; b.textContent = ts.label;
+  b.addEventListener('click', () => setBeats(ts.acc.length, ts.acc));
+  $('#timeSigs').appendChild(b);
+});
+SUBDIVS.forEach(sd => {
+  const b = document.createElement('button');
+  b.type = 'button'; b.className = 'btn'; b.textContent = sd.label; b.dataset.n = sd.n;
+  b.addEventListener('click', () => { S.subdiv = sd.n; renderSubdivs(); buildLights(); saveSoon(); });
+  $('#subdivs').appendChild(b);
+});
+POLY_QUICK.forEach(pq => {
+  const b = document.createElement('button');
+  b.type = 'button'; b.className = 'btn small'; b.textContent = pq.label;
+  b.addEventListener('click', () => {
+    S.polyN = pq.n; S.polyOn = true;
+    $('[data-key="polyN"]').value = pq.n; $('[data-key="polyOn"]').checked = true;
+    setBeats(pq.beats, Array.from({ length: pq.beats }, (_, i) => (i === 0 ? 2 : 1)));
+    renderToggles();
+  });
+  $('#polyQuick').appendChild(b);
+});
+for (const sel of [$('#kit'), $('#polyKit')]) {
+  for (const [key, k] of Object.entries(KITS)) sel.add(new Option(k.name, key));
+}
+
+// Generic bound controls
+$$('[data-key]').forEach(el => {
+  const key = el.dataset.key;
+  el.addEventListener(el.type === 'range' ? 'input' : 'change', () => {
+    let v;
+    if (el.type === 'checkbox') v = el.checked;
+    else if (key in RANGES) {
+      const n = parseFloat(el.value);
+      v = Number.isFinite(n) ? clamp(Math.round(n), ...RANGES[key]) : S[key];
+      el.value = v;
+    } else v = el.value;
+    S[key] = v;
+    saveSoon(); renderOutputs();
+    if (key === 'volume' && master) master.gain.setTargetAtTime(volGain(), ctx.currentTime, 0.01);
+    if (key === 'kit') preview(S.kit, 'accent');
+    if (key === 'polyKit') preview(S.polyKit, 'poly');
+    if (key === 'polyOn' || key === 'polyN') buildPolyLights();
+    if (key === 'gapOn' || key === 'trainerOn' || key === 'polyOn') renderToggles();
+  });
+});
+
+$('#beatsDown').addEventListener('click', () => setBeats(S.beats - 1));
+$('#beatsUp').addEventListener('click', () => setBeats(S.beats + 1));
+
+/* ---------- Tempo controls ---------- */
+bpmSlider.addEventListener('input', () => setBpm(bpmSlider.value));
+bpmInput.addEventListener('change', () => setBpm(bpmInput.value === '' ? S.bpm : bpmInput.value));
+bpmInput.addEventListener('keydown', e => {
+  if (e.key === 'Enter') bpmInput.blur();
+  if (e.key === 'Escape') { bpmInput.value = S.bpm; bpmInput.blur(); }
+});
+$('#tempo').addEventListener('wheel', e => {
+  const d = e.deltaY || e.deltaX;
+  if (!d) return;
+  e.preventDefault();
+  setBpm(S.bpm + (d < 0 ? 1 : -1) * (e.shiftKey ? 5 : 1));
+}, { passive: false });
+
+$$('[data-nudge]').forEach(b => {
+  const n = +b.dataset.nudge;
+  let t1 = 0, t2 = 0;
+  const stopRepeat = () => { clearTimeout(t1); clearInterval(t2); };
+  b.addEventListener('pointerdown', e => {
+    if (e.button !== 0) return;
+    setBpm(S.bpm + n);
+    stopRepeat();
+    t1 = setTimeout(() => { t2 = setInterval(() => setBpm(S.bpm + n), 70); }, 420);
+  });
+  for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) b.addEventListener(ev, stopRepeat);
+  b.addEventListener('click', e => { if (e.detail === 0) setBpm(S.bpm + n); }); // keyboard activation
+});
+
+let taps = [];
+function tap() {
+  const now = performance.now();
+  if (taps.length && now - taps[taps.length - 1] > 2000) taps = [];
+  taps.push(now);
+  if (taps.length > 8) taps.shift();
+  if (taps.length >= 2) setBpm(60000 / ((taps[taps.length - 1] - taps[0]) / (taps.length - 1)));
+  tapBtn.animate([{ background: 'var(--amber)', color: 'var(--amber-ink)' }, {}], { duration: 140 });
+}
+tapBtn.addEventListener('pointerdown', e => { if (e.button === 0) tap(); });
+tapBtn.addEventListener('click', e => { if (e.detail === 0) tap(); });
+playBtn.addEventListener('click', toggle);
+
+/* ---------- Keyboard ---------- */
+const isTyping = t => t && t.matches && t.matches('input[type=text], input[type=number], textarea');
+document.addEventListener('keydown', e => {
+  const t = e.target;
+  if (e.code === 'Space') {
+    if (isTyping(t)) return;
+    e.preventDefault();
+    if (!e.repeat) toggle();
+    return;
+  }
+  if (isTyping(t) || (t && t.matches && t.matches('input, select')) || e.ctrlKey || e.metaKey || e.altKey) return;
+  switch (e.key) {
+    case 'ArrowUp': case 'ArrowRight': e.preventDefault(); setBpm(S.bpm + (e.shiftKey ? 5 : 1)); break;
+    case 'ArrowDown': case 'ArrowLeft': e.preventDefault(); setBpm(S.bpm - (e.shiftKey ? 5 : 1)); break;
+    case 't': case 'T': if (!e.repeat) tap(); break;
+    case '[': setBeats(S.beats - 1); break;
+    case ']': setBeats(S.beats + 1); break;
+  }
+});
+document.addEventListener('keyup', e => { if (e.code === 'Space' && !isTyping(e.target)) e.preventDefault(); });
+
+/* ---------- Presets ---------- */
+function snapshot(src) {
+  const o = { ...src, accents: [...src.accents] };
+  PERSONAL.forEach(k => delete o[k]);
+  return o;
+}
+function seedPresets() {
+  const mk = (name, o) => ({ name, settings: snapshot({ ...DEFAULTS, ...o }) });
+  return [
+    mk('Warm-up · 8ths', { bpm: 80, subdiv: 2 }),
+    mk('Shuffle groove · backbeat', { bpm: 96, subdiv: 2, swing: 67, accents: [1, 2, 1, 2] }),
+    mk('16th-note speed builder', { bpm: 90, subdiv: 4, countIn: 1, trainerOn: true, trainerStep: 4, trainerEvery: 4, trainerTarget: 130 }),
+    mk('Gap click · 2 on / 2 off', { bpm: 100, gapOn: true, gapPlay: 2, gapMute: 2 }),
+    mk('7/8 groove (2+2+3)', { bpm: 210, beats: 7, accents: [2, 1, 2, 1, 2, 1, 1] }),
+    mk('3 over 4 polyrhythm', { bpm: 70, polyOn: true, polyN: 3 }),
+  ];
+}
+let presets = readStore(STORE.presets);
+if (!Array.isArray(presets)) { presets = seedPresets(); writeStore(STORE.presets, presets); }
+
+function presetMeta(s) {
+  const sub = SUBDIVS.find(d => d.n === s.subdiv);
+  const ts = TIME_SIGS.find(x => sameArr(x.acc, s.accents || []));
+  const parts = [`${s.bpm} BPM`, ts ? ts.label : `${s.beats} beats`, sub && s.subdiv > 1 ? sub.label : ''];
+  if (s.swing > 50 && SWINGABLE.includes(s.subdiv)) parts.push(`swing ${s.swing}%`);
+  if (s.trainerOn) parts.push(`→ ${s.trainerTarget}`);
+  if (s.gapOn) parts.push(`gap ${s.gapPlay}/${s.gapMute}`);
+  if (s.polyOn) parts.push(`${s.polyN}:${s.beats}`);
+  return parts.filter(Boolean).join(' · ');
+}
+function renderPresets() {
+  const list = $('#presetList');
+  list.innerHTML = '';
+  $('#presetEmpty').hidden = presets.length > 0;
+  presets.forEach((p, i) => {
+    const li = document.createElement('li');
+    const main = document.createElement('button');
+    main.type = 'button'; main.className = 'p-main'; main.title = 'Load preset';
+    const nm = document.createElement('span'); nm.className = 'p-name'; nm.textContent = p.name;
+    const meta = document.createElement('span'); meta.className = 'p-meta'; meta.textContent = presetMeta(sanitize(p.settings));
+    main.append(nm, meta);
+    main.addEventListener('click', () => loadPreset(p));
+    const del = document.createElement('button');
+    del.type = 'button'; del.className = 'del'; del.textContent = '×';
+    del.title = `Delete “${p.name}”`; del.setAttribute('aria-label', `Delete preset ${p.name}`);
+    del.addEventListener('click', () => {
+      if (!confirm(`Delete preset “${p.name}”?`)) return;
+      presets.splice(i, 1); writeStore(STORE.presets, presets); renderPresets();
+    });
+    li.append(main, del); list.appendChild(li);
+  });
+}
+function loadPreset(p) {
+  S = sanitize({ ...DEFAULTS, ...p.settings, volume: S.volume, flash: S.flash });
+  if (playing) { trainerStartBpm = S.bpm; trainerBumped = false; }
+  renderAll(); saveSoon();
+}
+$('#presetForm').addEventListener('submit', e => {
+  e.preventDefault();
+  const input = $('#presetName');
+  const name = input.value.trim() || `Preset ${presets.length + 1}`;
+  const entry = { name, settings: snapshot(S) };
+  const i = presets.findIndex(p => p.name.toLowerCase() === name.toLowerCase());
+  if (i >= 0) presets[i] = entry; else presets.push(entry);
+  writeStore(STORE.presets, presets);
+  input.value = ''; input.blur();
+  renderPresets();
+});
+
+/* ---------- Boot ---------- */
+window.addEventListener('pagehide', () => { commitToday(); writeStore(STORE.settings, S); });
+renderAll();
+updatePlayBtn();
+requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
